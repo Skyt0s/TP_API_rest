@@ -1,8 +1,15 @@
 #!/usr/bin/python3
 
 import requests
+import json
+from datetime import datetime
 
 D="http://127.0.0.1:2375"
+
+donnees = {
+    "date": datetime.now().isoformat(),
+    "conteneurs": []
+}
 
 with requests.Session() as session:
     get_inventaire = session.get(
@@ -43,4 +50,15 @@ with requests.Session() as session:
         else:
             cpu_percent = 0.0
 
-        print(f"Conteneur : {c_nom:<15} | CPU : {cpu_percent:6.2f} % | Mémoire : {mem_mo:7.2f} Mo")
+        donnees["conteneurs"].append({
+            "nom": c_nom,
+            "image": c["Image"],
+            "etat": c["State"],
+            "cpu": cpu_percent,
+            "memoire_mo": mem_mo
+        })
+
+with open("inventaire.json", "w", encoding="utf-8") as f:
+    json.dump(donnees, f, indent=4, ensure_ascii=False)
+
+print(json.dumps(donnees, indent=4, ensure_ascii=False))
