@@ -78,3 +78,63 @@ Conteneur : eager_nash      | CPU :   0.00 % | Mémoire :    0.00 Mo
         }
     ]
 }
+
+5. ./inventaire.py 
+{
+    "date": "2026-11-22T17:51:06.760945",
+    "conteneurs": [
+        {
+            "nom": "web1",
+            "image": "nginx:alpine",
+            "etat": "exited",
+            "cpu": 0.0,
+            "memoire_mo": 0.0
+        },
+        {
+            "nom": "intrus",
+            "image": "nginx:alpine",
+            "etat": "exited",
+            "cpu": 0.0,
+            "memoire_mo": 0.0
+        },
+        {
+            "nom": "apirest-docker-api-1",
+            "image": "tecnativa/docker-socket-proxy:v0.4.2",
+            "etat": "running",
+            "cpu": 0.0,
+            "memoire_mo": 27.8046875
+        },
+        {
+            "nom": "apirest-netbox-1",
+            "image": "netboxcommunity/netbox:v4.7-5.1.1",
+            "etat": "running",
+            "cpu": 0.007676767676767676,
+            "memoire_mo": 1654.35546875
+        },
+        {
+            "nom": "apirest-netbox-postgres-1",
+            "image": "postgres:17-alpine",
+            "etat": "running",
+            "cpu": 0.0,
+            "memoire_mo": 70.7109375
+        },
+        {
+            "nom": "apirest-netbox-redis-1",
+            "image": "valkey/valkey:8-alpine",
+            "etat": "running",
+            "cpu": 0.5122222222222222,
+            "memoire_mo": 18.1171875
+        },
+        {
+            "nom": "eager_nash",
+            "image": "hello-world",
+            "etat": "exited",
+            "cpu": 0.0,
+            "memoire_mo": 0.0
+        }
+    ],
+    "netbox": {
+        "version": "4.7.3",
+        "nombre_types_objets": 163
+    }
+}

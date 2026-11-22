@@ -1,19 +1,25 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 
+import os
 import requests
 import json
 from datetime import datetime
+from dotenv import load_dotenv
 
-D="http://127.0.0.1:2375"
+load_dotenv()
+DOCKER_API_URL = os.getenv("DOCKER_API_URL", "").rstrip("/")
+NETBOX_URL = os.getenv("NETBOX_URL", "").rstrip("/")
+NETBOX_TOKEN = os.getenv("NETBOX_TOKEN")
 
 donnees = {
     "date": datetime.now().isoformat(),
-    "conteneurs": []
+    "conteneurs": [],
+    "netbox": {}
 }
 
 with requests.Session() as session:
     get_inventaire = session.get(
-        f"{D}/containers/json",
+        f"{DOCKER_API_URL}/containers/json",
         params={"all": "true"},
         timeout=5
     )
@@ -25,7 +31,7 @@ with requests.Session() as session:
         c_nom = c["Names"][0].lstrip("/")
 
         get_stats = session.get(
-            f"{D}/containers/{c_id}/stats",
+            f"{DOCKER_API_URL}/containers/{c_id}/stats",
             params={"stream": "false"},
             timeout=10
         )
@@ -57,6 +63,31 @@ with requests.Session() as session:
             "cpu": cpu_percent,
             "memoire_mo": mem_mo
         })
+
+    session.headers.update({
+        "Authorization": f"Token {NETBOX_TOKEN}",
+        "Accept": "application/json"
+    })
+
+    get_status = session.get(f"{NETBOX_URL}/api/status/", timeout=5)
+    get_status.raise_for_status()
+    netbox_version = get_status.json().get("netbox-version")
+
+    url_page = f"{NETBOX_URL}/api/core/object-types/?limit=50"
+    total_object_types = 0
+
+    while url_page:
+        get_types = session.get(url_page, timeout=5)
+        get_types.raise_for_status()
+        page_data = get_types.json()
+
+        total_object_types += len(page_data.get("results", []))
+        url_page = page_data.get("next")
+
+    donnees["netbox"] = {
+        "version": netbox_version,
+        "nombre_types_objets": total_object_types
+    }
 
 with open("inventaire.json", "w", encoding="utf-8") as f:
     json.dump(donnees, f, indent=4, ensure_ascii=False)
