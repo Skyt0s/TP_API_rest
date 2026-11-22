@@ -138,3 +138,18 @@ Conteneur : eager_nash      | CPU :   0.00 % | Mémoire :    0.00 Mo
         "nombre_types_objets": 163
     }
 }
+
+6. docker compose stop docker-api
+[+] stop 1/1
+ ✔ Container apirest-docker-api-1 Stopped                                                                                                                                                                                                                                 0.4s
+
+./inventaire.py 
+Docker injoignable sur : http://127.0.0.1:2375
+HTTPConnectionPool(host='127.0.0.1', port=2375): Max retries exceeded with url: /containers/json?all=true (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=2375): Failed to establish a new connection: [Errno 111] Connection refused"))
+
+echo $?
+1
+
+docker compose start docker-api
+[+] start 1/1
+ ✔ Container apirest-docker-api-1 Started   
