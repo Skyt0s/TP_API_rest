@@ -177,3 +177,71 @@ def creer_containers_post(body: ConteneurACreer, role: str = Depends(verifier_to
         image=data.get("Config", {}).get("Image", ""),
         state=data.get("State", {}).get("Status", "")
     )
+
+@app.post( "/containers/{id}/start", response_model=Conteneur, tags=["conteneurs"], operation_id="demarrer_containers__identifiant__start_post")
+def demarrer_containers_start(id: str, role: str = Depends(verifier_token_ecriture)):
+    try:
+        resp = requests.get(f"{DOCKER_API_URL}/containers/{id}/json", timeout=5)
+        if resp.status_code == 404:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conteneur inconnu ou non géré par l'API")
+        resp.raise_for_status()
+    except HTTPException:
+        raise
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+
+    data = resp.json()
+    labels = data.get("Config", {}).get("Labels") or {}
+    if labels.get("adminapi.managed") != "true":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conteneur inconnu ou non géré par l'API")
+
+    if data.get("State", {}).get("Status") == "running":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Conflit avec l'état actuel")
+
+    try:
+        resp_start = requests.post(f"{DOCKER_API_URL}/containers/{id}/start", timeout=10)
+        resp_start.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+
+    data = requests.get(f"{DOCKER_API_URL}/containers/{id}/json", timeout=5).json()
+    return Conteneur(
+        id=data["Id"],
+        name=data.get("Name", "").lstrip("/"),
+        image=data.get("Config", {}).get("Image", ""),
+        state=data.get("State", {}).get("Status", "")
+    )
+
+@app.post("/containers/{id}/stop", response_model=Conteneur, tags=["conteneurs"], operation_id="arreter_containers__identifiant__stop_post")
+def arreter_containers_stop(id: str, role: str = Depends(verifier_token_ecriture)):
+    try:
+        resp = requests.get(f"{DOCKER_API_URL}/containers/{id}/json", timeout=5)
+        if resp.status_code == 404:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conteneur inconnu ou non géré par l'API")
+        resp.raise_for_status()
+    except HTTPException:
+        raise
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+
+    data = resp.json()
+    labels = data.get("Config", {}).get("Labels") or {}
+    if labels.get("adminapi.managed") != "true":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conteneur inconnu ou non géré par l'API")
+
+    if data.get("State", {}).get("Status") != "running":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Conflit avec l'état actuel")
+
+    try:
+        resp_stop = requests.post(f"{DOCKER_API_URL}/containers/{id}/stop", timeout=10)
+        resp_stop.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+
+    data = requests.get(f"{DOCKER_API_URL}/containers/{id}/json", timeout=5).json()
+    return Conteneur(
+        id=data["Id"],
+        name=data.get("Name", "").lstrip("/"),
+        image=data.get("Config", {}).get("Image", ""),
+        state=data.get("State", {}).get("Status", "")
+    )
