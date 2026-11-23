@@ -4,7 +4,8 @@ import requests
 from typing import List
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from typing import Literal
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -26,6 +27,13 @@ class Conteneur(BaseModel):
     name: str
     image: str
     state: str
+
+class ConteneurACreer(BaseModel):
+    name: str = Field(
+        pattern=r"^[a-z][a-z0-9-]{1,30}$",
+        examples=["web1"]
+    )
+    image: Literal["nginx:alpine", "redis:alpine", "httpd:alpine"]
 
 def verifier_token_lecture(credentials: HTTPAuthorizationCredentials = Depends(security)) -> str:
     if not credentials or credentials.scheme != "Bearer":
