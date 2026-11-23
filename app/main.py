@@ -49,6 +49,14 @@ def verifier_token_lecture(credentials: HTTPAuthorizationCredentials = Depends(s
         )
     return "admin" if token == API_TOKEN_ADMIN else "lecteur"
 
+def verifier_token_ecriture(role: str = Depends(verifier_token_lecture)) -> str:
+    if role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Token valide mais rôle insuffisant"
+        )
+    return role
+
 @app.get("/health", tags=["supervision"], operation_id="sante_health_get")
 def sante_health_get():
     return {"status": "ok"}
@@ -111,6 +119,58 @@ def lire_containers_get(id: str, role: str = Depends(verifier_token_lecture)):
             detail="Conteneur inconnu ou non géré par l'API"
         )
 
+    return Conteneur(
+        id=data["Id"],
+        name=data.get("Name", "").lstrip("/"),
+        image=data.get("Config", {}).get("Image", ""),
+        state=data.get("State", {}).get("Status", "")
+    )
+
+@app.post("/containers", response_model=Conteneur, status_code=status.HTTP_201_CREATED, tags=["conteneurs"], operation_id="creer_containers_post")
+def creer_containers_post(body: ConteneurACreer, role: str = Depends(verifier_token_ecriture)):
+    payload = {
+        "Image": body.image,
+        "Labels": {"adminapi.managed": "true"}
+    }
+    try:
+        resp = requests.post(
+            f"{DOCKER_API_URL}/containers/create",
+            params={"name": body.name},
+            json=payload,
+            timeout=5
+        )
+        if resp.status_code == 409:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Conflit avec l'état actuel"
+            )
+        resp.raise_for_status()
+    except HTTPException:
+        raise
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+
+    container_id = resp.json()["Id"]
+
+    try:
+        resp_start = requests.post(
+            f"{DOCKER_API_URL}/containers/{container_id}/start",
+            timeout=5
+        )
+        resp_start.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+
+    try:
+        resp_inspect = requests.get(
+            f"{DOCKER_API_URL}/containers/{container_id}/json",
+            timeout=5
+        )
+        resp_inspect.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+
+    data = resp_inspect.json()
     return Conteneur(
         id=data["Id"],
         name=data.get("Name", "").lstrip("/"),
