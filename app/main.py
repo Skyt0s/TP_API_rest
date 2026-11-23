@@ -1,8 +1,111 @@
-from fastapi import FastAPI
+import os
+import json
+import requests
+from typing import List
+from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from pydantic import BaseModel
+from dotenv import load_dotenv
 
-app = FastAPI(title="API Inventaire")
+load_dotenv()
 
+DOCKER_API_URL = os.getenv("DOCKER_API_URL").rstrip("/")
+API_TOKEN_ADMIN = os.getenv("API_TOKEN_ADMIN")
+API_TOKEN_READER = os.getenv("API_TOKEN_READER")
 
-@app.get("/health")
-def health_check():
+app = FastAPI(
+    title="API d'administration de conteneurs",
+    description="Pilote les conteneurs Docker étiquetés adminapi.managed=true et répercute leur état dans NetBox.",
+    version="1.0.0"
+)
+
+security = HTTPBearer(auto_error=False)
+
+class Conteneur(BaseModel):
+    id: str
+    name: str
+    image: str
+    state: str
+
+def verifier_token_lecture(credentials: HTTPAuthorizationCredentials = Depends(security)) -> str:
+    if not credentials or credentials.scheme != "Bearer":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token absent ou invalide"
+        )
+    token = credentials.credentials
+    if not token or token not in (API_TOKEN_ADMIN, API_TOKEN_READER):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token inconnu"
+        )
+    return "admin" if token == API_TOKEN_ADMIN else "lecteur"
+
+@app.get("/health", tags=["supervision"], operation_id="sante_health_get")
+def sante_health_get():
     return {"status": "ok"}
+
+@app.get("/containers", response_model=List[Conteneur], tags=["conteneurs"], operation_id="lister_containers_get")
+def lister_containers_get(role: str = Depends(verifier_token_lecture)):
+    filtres = json.dumps({"label": ["adminapi.managed=true"]})
+
+    try:
+        resp = requests.get(
+            f"{DOCKER_API_URL}/containers/json",
+            params={"all": "true", "filters": filtres},
+            timeout=5
+        )
+        resp.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Erreur de communication avec l'API Docker : {e}"
+        )
+
+    conteneurs = []
+    for c in resp.json():
+        conteneurs.append(
+            Conteneur(
+                id=c["Id"][:12],
+                name=c["Names"][0].lstrip("/") if c.get("Names") else "",
+                image=c.get("Image", ""),
+                state=c.get("State", "")
+            )
+        )
+
+    return conteneurs
+
+@app.get("/containers/{id}", response_model=Conteneur, tags=["conteneurs"], operation_id="lire_containers__identifiant__get")
+def lire_containers_get(id: str, role: str = Depends(verifier_token_lecture)):
+    try:
+        resp = requests.get(
+            f"{DOCKER_API_URL}/containers/{id}/json",
+            timeout=5
+        )
+        if resp.status_code == 404:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Conteneur inconnu ou non géré par l'API"
+            )
+        resp.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Erreur de communication avec l'API Docker : {e}"
+        )
+
+    data = resp.json()
+
+    labels = data.get("Config", {}).get("Labels") or {}
+    if labels.get("adminapi.managed") != "true":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Conteneur inconnu ou non géré par l'API"
+        )
+
+    return Conteneur(
+        id=data["Id"][:12],
+        name=data.get("Name", "").lstrip("/"),
+        image=data.get("Config", {}).get("Image", ""),
+        state=data.get("State", {}).get("Status", "")
+    )
