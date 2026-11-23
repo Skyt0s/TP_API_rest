@@ -66,7 +66,7 @@ def lister_containers_get(role: str = Depends(verifier_token_lecture)):
     for c in resp.json():
         conteneurs.append(
             Conteneur(
-                id=c["Id"][:12],
+                id=c["Id"],
                 name=c["Names"][0].lstrip("/") if c.get("Names") else "",
                 image=c.get("Image", ""),
                 state=c.get("State", "")
@@ -104,7 +104,7 @@ def lire_containers_get(id: str, role: str = Depends(verifier_token_lecture)):
         )
 
     return Conteneur(
-        id=data["Id"][:12],
+        id=data["Id"],
         name=data.get("Name", "").lstrip("/"),
         image=data.get("Config", {}).get("Image", ""),
         state=data.get("State", {}).get("Status", "")
