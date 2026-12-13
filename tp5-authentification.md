@@ -10,4 +10,4 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 3. Séparation des fonctions verifier_token_lecture et verifier_token_ecriture dans app/securite.py
 
-
+4. Séparation déjà implémentée , oups un peu trop préventif
