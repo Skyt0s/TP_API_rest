@@ -7,7 +7,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from typing import Literal
 from app.securite import verifier_token_lecture, verifier_token_ecriture
-from app.netbox_client import creer_vm, trouver_vm, changer_statut_vm
+from app.netbox_client import creer_vm, trouver_vm, changer_statut_vm, supprimer_vm
 
 DOCKER_API_URL = os.getenv("DOCKER_API_URL").rstrip("/")
 
@@ -266,3 +266,10 @@ def supprimer_containers_delete(id: str, role: str = Depends(verifier_token_ecri
         resp_del.raise_for_status()
     except requests.exceptions.RequestException as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+    try:
+        nom = data.get("Name", "").lstrip("/")
+        vm = trouver_vm(nom)
+        if vm:
+            supprimer_vm(vm["id"])
+    except (RuntimeError, LookupError) as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Erreur NetBox : {e}")

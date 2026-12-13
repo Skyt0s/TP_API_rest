@@ -77,3 +77,13 @@ def changer_statut_vm(id_vm: int, statut: str) -> dict:
     except requests.exceptions.RequestException as e:
         raise RuntimeError(f"Erreur de communication avec NetBox : {e}")
     return resp.json()
+
+def supprimer_vm(id_vm: int) -> None:
+    try:
+        resp = session.delete(
+            f"{NETBOX_URL}/api/virtualization/virtual-machines/{id_vm}/",
+            timeout=TIMEOUT,
+        )
+        resp.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        raise RuntimeError(f"Erreur de communication avec NetBox : {e}")

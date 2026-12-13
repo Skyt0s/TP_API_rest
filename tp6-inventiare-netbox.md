@@ -18,4 +18,14 @@
   [ok] arrêter le conteneur passe la machine virtuelle en offline
   [ok] le redémarrer la repasse en active
 
-5. 
+5.  Ajout de la fonction supprimer_vm et son appel correspondant dans la route permettant la supression de conteneur
+./verifier.py 
+
+== netbox : 5/5 ==
+  [ok] NetBox est joignable avec le NETBOX_TOKEN du fichier .env
+  [ok] créer un conteneur crée la machine virtuelle, statut active
+  [ok] arrêter le conteneur passe la machine virtuelle en offline
+  [ok] le redémarrer la repasse en active
+  [ok] supprimer le conteneur supprime la machine virtuelle
+
+6. Après quelques tests, les conteneurs apparaissent bien dans l'interface de netbox et leur état annoncé correspond à celui fourni à l'API : Hors ligne pour un conteneur éteint et Actif pour un conteneur allumé
