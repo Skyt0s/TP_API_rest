@@ -6,21 +6,15 @@ from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from typing import Literal
-from dotenv import load_dotenv
-
-load_dotenv()
+from app.securite import verifier_token_lecture, verifier_token_ecriture
 
 DOCKER_API_URL = os.getenv("DOCKER_API_URL").rstrip("/")
-API_TOKEN_ADMIN = os.getenv("API_TOKEN_ADMIN")
-API_TOKEN_READER = os.getenv("API_TOKEN_READER")
 
 app = FastAPI(
     title="API d'administration de conteneurs",
     description="Pilote les conteneurs Docker étiquetés adminapi.managed=true et répercute leur état dans NetBox.",
     version="1.0.0"
 )
-
-security = HTTPBearer(auto_error=False)
 
 class Conteneur(BaseModel):
     id: str
@@ -34,28 +28,6 @@ class ConteneurACreer(BaseModel):
         examples=["web1"]
     )
     image: Literal["nginx:alpine", "redis:alpine", "httpd:alpine"]
-
-def verifier_token_lecture(credentials: HTTPAuthorizationCredentials = Depends(security)) -> str:
-    if not credentials or credentials.scheme != "Bearer":
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token absent ou invalide"
-        )
-    token = credentials.credentials
-    if not token or token not in (API_TOKEN_ADMIN, API_TOKEN_READER):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token inconnu"
-        )
-    return "admin" if token == API_TOKEN_ADMIN else "lecteur"
-
-def verifier_token_ecriture(role: str = Depends(verifier_token_lecture)) -> str:
-    if role != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Token valide mais rôle insuffisant"
-        )
-    return role
 
 @app.get("/health", tags=["supervision"], operation_id="sante_health_get")
 def sante_health_get():
