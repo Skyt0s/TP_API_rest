@@ -245,3 +245,30 @@ def arreter_containers_stop(id: str, role: str = Depends(verifier_token_ecriture
         image=data.get("Config", {}).get("Image", ""),
         state=data.get("State", {}).get("Status", "")
     )
+
+@app.delete("/containers/{id}", status_code=status.HTTP_204_NO_CONTENT, tags=["conteneurs"], operation_id="supprimer_containers__identifiant__delete")
+def supprimer_containers_delete(id: str, role: str = Depends(verifier_token_ecriture)):
+    try:
+        resp = requests.get(f"{DOCKER_API_URL}/containers/{id}/json", timeout=5)
+        if resp.status_code == 404:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conteneur inconnu ou non géré par l'API")
+        resp.raise_for_status()
+    except HTTPException:
+        raise
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+
+    data = resp.json()
+    labels = data.get("Config", {}).get("Labels") or {}
+    if labels.get("adminapi.managed") != "true":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conteneur inconnu ou non géré par l'API")
+
+    try:
+        resp_del = requests.delete(
+            f"{DOCKER_API_URL}/containers/{id}",
+            params={"force": "true"},
+            timeout=10
+        )
+        resp_del.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
