@@ -36,3 +36,16 @@ def trouver_id_cluster(nom: str = "docker-local") -> int:
         raise LookupError(f"Cluster introuvable dans NetBox : {nom}")
 
     return resultats[0]["id"]
+
+def creer_vm(nom: str) -> dict:
+    id_cluster = trouver_id_cluster()
+    try:
+        resp = session.post(
+            f"{NETBOX_URL}/api/virtualization/virtual-machines/",
+            json={"name": nom, "cluster": id_cluster, "status": "active"},
+            timeout=TIMEOUT,
+        )
+        resp.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        raise RuntimeError(f"Erreur de communication avec NetBox : {e}")
+    return resp.json()

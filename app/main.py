@@ -7,6 +7,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from typing import Literal
 from app.securite import verifier_token_lecture, verifier_token_ecriture
+from app.netbox_client import creer_vm
 
 DOCKER_API_URL = os.getenv("DOCKER_API_URL").rstrip("/")
 
@@ -132,6 +133,11 @@ def creer_containers_post(body: ConteneurACreer, role: str = Depends(verifier_to
         resp_start.raise_for_status()
     except requests.exceptions.RequestException as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+
+    try:
+        creer_vm(body.name)
+    except (RuntimeError, LookupError) as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Erreur NetBox : {e}")
 
     try:
         resp_inspect = requests.get(
