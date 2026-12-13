@@ -7,7 +7,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from typing import Literal
 from app.securite import verifier_token_lecture, verifier_token_ecriture
-from app.netbox_client import creer_vm
+from app.netbox_client import creer_vm, trouver_vm, changer_statut_vm
 
 DOCKER_API_URL = os.getenv("DOCKER_API_URL").rstrip("/")
 
@@ -182,6 +182,14 @@ def demarrer_containers_start(id: str, role: str = Depends(verifier_token_ecritu
     except requests.exceptions.RequestException as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
 
+    nom = data.get("Name", "").lstrip("/")
+    try:
+        vm = trouver_vm(nom)
+        if vm:
+            changer_statut_vm(vm["id"], "active")
+    except (RuntimeError, LookupError) as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Erreur NetBox : {e}")
+
     data = requests.get(f"{DOCKER_API_URL}/containers/{id}/json", timeout=5).json()
     return Conteneur(
         id=data["Id"],
@@ -215,6 +223,14 @@ def arreter_containers_stop(id: str, role: str = Depends(verifier_token_ecriture
         resp_stop.raise_for_status()
     except requests.exceptions.RequestException as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+
+    nom = data.get("Name", "").lstrip("/")
+    try:
+        vm = trouver_vm(nom)
+        if vm:
+            changer_statut_vm(vm["id"], "offline")
+    except (RuntimeError, LookupError) as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Erreur NetBox : {e}")
 
     data = requests.get(f"{DOCKER_API_URL}/containers/{id}/json", timeout=5).json()
     return Conteneur(

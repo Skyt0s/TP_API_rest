@@ -49,3 +49,31 @@ def creer_vm(nom: str) -> dict:
     except requests.exceptions.RequestException as e:
         raise RuntimeError(f"Erreur de communication avec NetBox : {e}")
     return resp.json()
+
+def trouver_vm(nom: str) -> dict | None:
+    id_cluster = trouver_id_cluster()
+    try:
+        resp = session.get(
+            f"{NETBOX_URL}/api/virtualization/virtual-machines/",
+            params={"name": nom, "cluster_id": id_cluster},
+            timeout=TIMEOUT,
+        )
+        resp.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        raise RuntimeError(f"Erreur de communication avec NetBox : {e}")
+
+    resultats = resp.json()["results"]
+    return resultats[0] if resultats else None
+
+
+def changer_statut_vm(id_vm: int, statut: str) -> dict:
+    try:
+        resp = session.patch(
+            f"{NETBOX_URL}/api/virtualization/virtual-machines/{id_vm}/",
+            json={"status": statut},
+            timeout=TIMEOUT,
+        )
+        resp.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        raise RuntimeError(f"Erreur de communication avec NetBox : {e}")
+    return resp.json()
