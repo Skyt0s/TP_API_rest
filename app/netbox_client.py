@@ -6,6 +6,7 @@ load_dotenv()
 
 NETBOX_URL = os.environ.get("NETBOX_URL").rstrip("/")
 NETBOX_TOKEN = os.environ.get("NETBOX_TOKEN")
+TIMEOUT = 5
 
 def creer_session() -> requests.Session:
     session = requests.Session()
@@ -18,3 +19,20 @@ def creer_session() -> requests.Session:
 
 
 session = creer_session()
+
+def trouver_id_cluster(nom: str = "docker-local") -> int:
+    try:
+        resp = session.get(
+            f"{NETBOX_URL}/api/virtualization/clusters/",
+            params={"name": nom},
+            timeout=TIMEOUT,
+        )
+        resp.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        raise RuntimeError(f"Erreur de communication avec NetBox : {e}")
+
+    resultats = resp.json()["results"]
+    if not resultats:
+        raise LookupError(f"Cluster introuvable dans NetBox : {nom}")
+
+    return resultats[0]["id"]
