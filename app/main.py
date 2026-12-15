@@ -278,6 +278,43 @@ def supprimer_containers_delete(id: str, role: str = Depends(verifier_token_ecri
     except (RuntimeError, LookupError) as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Erreur NetBox : {e}")
 
-@app.post("/webhooks/alerts", status_code=status.HTTP_202_ACCEPTED, tags=["webhooks"], operation_id="recevoir_alerte_webhooks_alerts_post", dependencies=[Depends(verifier_secret_webhook)])
+@app.post(
+    "/webhooks/alerts",
+    status_code=status.HTTP_202_ACCEPTED,
+    tags=["webhooks"],
+    operation_id="recevoir_alerte_webhooks_alerts_post",
+    dependencies=[Depends(verifier_secret_webhook)],
+)
 def recevoir_alerte_webhooks_alerts_post(alerte: Alerte):
-    return {"status": "accepted"}
+    try:
+        resp = requests.get(f"{DOCKER_API_URL}/containers/{alerte.container}/json", timeout=5)
+        if resp.status_code == 404:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conteneur inconnu ou non géré par l'API")
+        resp.raise_for_status()
+    except HTTPException:
+        raise
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+
+    data = resp.json()
+    labels = data.get("Config", {}).get("Labels") or {}
+    if labels.get("adminapi.managed") != "true":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conteneur inconnu ou non géré par l'API")
+
+    if data.get("State", {}).get("Status") == "running":
+        return {"status": "accepted", "action": "none"}
+
+    try:
+        resp_start = requests.post(f"{DOCKER_API_URL}/containers/{alerte.container}/start", timeout=10)
+        resp_start.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+
+    try:
+        vm = trouver_vm(alerte.container)
+        if vm:
+            changer_statut_vm(vm["id"], "active")
+    except (RuntimeError, LookupError) as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Erreur NetBox : {e}")
+
+    return {"status": "accepted", "action": "restarted"}
