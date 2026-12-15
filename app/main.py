@@ -34,13 +34,21 @@ class ConteneurACreer(BaseModel):
 
 class Alerte(BaseModel):
     alert: Literal["container_down"]
-    container: str = Field(pattern=r"^[a-z][a-z0-9-]{1,30}$")
+    container: str = Field(
+        pattern=r"^[a-z][a-z0-9-]{1,30}$",
+        examples=["web1"]
+    )
 
-@app.get("/health", tags=["supervision"], operation_id="sante_health_get")
+R401 = {401: {"description": "Token absent ou inconnu"}}
+R403 = {403: {"description": "Token valide mais rôle insuffisant"}}
+R404 = {404: {"description": "Conteneur inconnu ou non géré par l'API"}}
+R409 = {409: {"description": "Conflit avec l'état actuel"}}
+
+@app.get("/health", summary="Vérifie que l'API répond", tags=["supervision"], operation_id="sante_health_get")
 def sante_health_get():
     return {"status": "ok"}
 
-@app.get("/containers", response_model=List[Conteneur], tags=["conteneurs"], operation_id="lister_containers_get")
+@app.get("/containers", summary="Liste les conteneurs gérés", response_model=List[Conteneur], tags=["conteneurs"], operation_id="lister_containers_get", responses={**R401})
 def lister_containers_get(role: str = Depends(verifier_token_lecture)):
     filtres = json.dumps({"label": ["adminapi.managed=true"]})
 
@@ -70,7 +78,7 @@ def lister_containers_get(role: str = Depends(verifier_token_lecture)):
 
     return conteneurs
 
-@app.get("/containers/{id}", response_model=Conteneur, tags=["conteneurs"], operation_id="lire_containers__identifiant__get")
+@app.get("/containers/{id}", summary="Détail d'un conteneur géré", response_model=Conteneur, tags=["conteneurs"], operation_id="lire_containers__identifiant__get", responses={**R401, **R404})
 def lire_containers_get(id: str, role: str = Depends(verifier_token_lecture)):
     try:
         resp = requests.get(
@@ -105,7 +113,7 @@ def lire_containers_get(id: str, role: str = Depends(verifier_token_lecture)):
         state=data.get("State", {}).get("Status", "")
     )
 
-@app.post("/containers", response_model=Conteneur, status_code=status.HTTP_201_CREATED, tags=["conteneurs"], operation_id="creer_containers_post")
+@app.post("/containers", summary="Crée et démarre un conteneur", response_model=Conteneur, status_code=status.HTTP_201_CREATED, tags=["conteneurs"], operation_id="creer_containers_post", responses={**R401, **R403, **R409})
 def creer_containers_post(body: ConteneurACreer, role: str = Depends(verifier_token_ecriture)):
     payload = {
         "Image": body.image,
@@ -162,7 +170,7 @@ def creer_containers_post(body: ConteneurACreer, role: str = Depends(verifier_to
         state=data.get("State", {}).get("Status", "")
     )
 
-@app.post( "/containers/{id}/start", response_model=Conteneur, tags=["conteneurs"], operation_id="demarrer_containers__identifiant__start_post")
+@app.post( "/containers/{id}/start", summary="Démarre un conteneur arrêté", response_model=Conteneur, tags=["conteneurs"], operation_id="demarrer_containers__identifiant__start_post", responses={**R401, **R403, **R404, **R409})
 def demarrer_containers_start(id: str, role: str = Depends(verifier_token_ecriture)):
     try:
         resp = requests.get(f"{DOCKER_API_URL}/containers/{id}/json", timeout=5)
@@ -204,7 +212,7 @@ def demarrer_containers_start(id: str, role: str = Depends(verifier_token_ecritu
         state=data.get("State", {}).get("Status", "")
     )
 
-@app.post("/containers/{id}/stop", response_model=Conteneur, tags=["conteneurs"], operation_id="arreter_containers__identifiant__stop_post")
+@app.post("/containers/{id}/stop", summary="Arrête un conteneur", response_model=Conteneur, tags=["conteneurs"], operation_id="arreter_containers__identifiant__stop_post", responses={**R401, **R403, **R404, **R409})
 def arreter_containers_stop(id: str, role: str = Depends(verifier_token_ecriture)):
     try:
         resp = requests.get(f"{DOCKER_API_URL}/containers/{id}/json", timeout=5)
@@ -246,7 +254,7 @@ def arreter_containers_stop(id: str, role: str = Depends(verifier_token_ecriture
         state=data.get("State", {}).get("Status", "")
     )
 
-@app.delete("/containers/{id}", status_code=status.HTTP_204_NO_CONTENT, tags=["conteneurs"], operation_id="supprimer_containers__identifiant__delete")
+@app.delete("/containers/{id}", summary="Supprime un conteneur", status_code=status.HTTP_204_NO_CONTENT, tags=["conteneurs"], operation_id="supprimer_containers__identifiant__delete", responses={**R401, **R403, **R404})
 def supprimer_containers_delete(id: str, role: str = Depends(verifier_token_ecriture)):
     try:
         resp = requests.get(f"{DOCKER_API_URL}/containers/{id}/json", timeout=5)
@@ -280,13 +288,7 @@ def supprimer_containers_delete(id: str, role: str = Depends(verifier_token_ecri
     except (RuntimeError, LookupError) as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Erreur NetBox : {e}")
 
-@app.post(
-    "/webhooks/alerts",
-    status_code=status.HTTP_202_ACCEPTED,
-    tags=["webhooks"],
-    operation_id="recevoir_alerte_webhooks_alerts_post",
-    dependencies=[Depends(verifier_secret_webhook)],
-)
+@app.post("/webhooks/alerts", summary="Reçoit une alerte et redémarre le conteneur visé", status_code=status.HTTP_202_ACCEPTED, tags=["webhooks"], operation_id="recevoir_alerte_webhooks_alerts_post", dependencies=[Depends(verifier_secret_webhook)], responses={401: {"description": "Secret de webhook absent ou faux"}, **R404})
 def recevoir_alerte_webhooks_alerts_post(alerte: Alerte):
     try:
         resp = requests.get(f"{DOCKER_API_URL}/containers/{alerte.container}/json", timeout=5)
