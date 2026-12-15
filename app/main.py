@@ -6,7 +6,7 @@ from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from typing import Literal
-from app.securite import verifier_token_lecture, verifier_token_ecriture
+from app.securite import verifier_token_lecture, verifier_token_ecriture, verifier_secret_webhook
 from app.netbox_client import creer_vm, trouver_vm, changer_statut_vm, supprimer_vm
 
 DOCKER_API_URL = os.getenv("DOCKER_API_URL").rstrip("/")
@@ -29,6 +29,10 @@ class ConteneurACreer(BaseModel):
         examples=["web1"]
     )
     image: Literal["nginx:alpine", "redis:alpine", "httpd:alpine"]
+
+class Alerte(BaseModel):
+    alert: Literal["container_down"]
+    container: str = Field(pattern=r"^[a-z][a-z0-9-]{1,30}$")
 
 @app.get("/health", tags=["supervision"], operation_id="sante_health_get")
 def sante_health_get():
@@ -273,3 +277,7 @@ def supprimer_containers_delete(id: str, role: str = Depends(verifier_token_ecri
             supprimer_vm(vm["id"])
     except (RuntimeError, LookupError) as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Erreur NetBox : {e}")
+
+@app.post("/webhooks/alerts", status_code=status.HTTP_202_ACCEPTED, tags=["webhooks"], operation_id="recevoir_alerte_webhooks_alerts_post", dependencies=[Depends(verifier_secret_webhook)])
+def recevoir_alerte_webhooks_alerts_post(alerte: Alerte):
+    return {"status": "accepted"}
