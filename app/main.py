@@ -8,8 +8,10 @@ from pydantic import BaseModel, Field
 from typing import Literal
 from app.securite import verifier_token_lecture, verifier_token_ecriture, verifier_secret_webhook
 from app.netbox_client import creer_vm, trouver_vm, changer_statut_vm, supprimer_vm
+from fastapi.responses import PlainTextResponse
 
 DOCKER_API_URL = os.getenv("DOCKER_API_URL").rstrip("/")
+remediations = 0
 
 app = FastAPI(
     title="API d'administration de conteneurs",
@@ -309,6 +311,8 @@ def recevoir_alerte_webhooks_alerts_post(alerte: Alerte):
         resp_start.raise_for_status()
     except requests.exceptions.RequestException as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+    global remediations
+    remediations += 1
 
     try:
         vm = trouver_vm(alerte.container)
@@ -318,3 +322,34 @@ def recevoir_alerte_webhooks_alerts_post(alerte: Alerte):
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Erreur NetBox : {e}")
 
     return {"status": "accepted", "action": "restarted"}
+
+@app.get("/metrics", summary="Métriques au format Prometheus", response_class=PlainTextResponse, tags=["supervision"], operation_id="metriques_metrics_get")
+def metriques():
+    filtres = json.dumps({"label": ["adminapi.managed=true"]})
+    try:
+        resp = requests.get(
+            f"{DOCKER_API_URL}/containers/json",
+            params={"all": "true", "filters": filtres},
+            timeout=5
+        )
+        resp.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Erreur de communication avec l'API Docker : {e}"
+        )
+
+    etats = {"running": 0, "exited": 0}
+    for c in resp.json():
+        etat = c.get("State", "unknown")
+        etats[etat] = etats.get(etat, 0) + 1
+
+    lignes = [
+        "# HELP adminapi_containers Nombre de conteneurs gérés, par état.",
+        "# TYPE adminapi_containers gauge",
+        *[f'adminapi_containers{{state="{etat}"}} {n}' for etat, n in sorted(etats.items())],
+        "# HELP adminapi_remediations_total Redémarrages déclenchés par une alerte.",
+        "# TYPE adminapi_remediations_total counter",
+        f"adminapi_remediations_total {remediations}",
+    ]
+    return "\n".join(lignes) + "\n"
